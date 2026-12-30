@@ -1,0 +1,15 @@
+[Unit]
+Description=BTC 24/7 Clearing-Relay Daemon (UDP + MeshCore LoRa USB + AES-GCM Courier)
+After=network.target
+
+[Service]
+Type=simple
+User=pi
+SupplementaryGroups=plugdev dialout
+ExecStart=/usr/bin/python3 /opt/btc-clearing/btc_clearing_relay.py --data-dir /var/lib/btc-clearing --udp-port 42420 --http-port 8095 --serial-dev /dev/ttyACM0
+Restart=always
+RestartSec=5
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

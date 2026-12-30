@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>btc — 3-Mode Offline Bitcoin</title>
+<script src="qr_min.js"></script>
+<style>
+  :root {
+    --bg: #0b1320; --panel: #131f33; --panel2: #0f192a; --border: #253654;
+    --fg: #eef4ff; --muted: #8fa6cb; --accent: #f7931a; --cyan: #22d3ee;
+    --ok: #22c55e; --warn: #f59e0b; --err: #ef4444;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: system-ui, -apple-system, Roboto, sans-serif; font-size: 14px;
+    min-height: 100vh;
+  }
+  .hidden { display: none !important; }
+  header {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 12px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .brand { font-size: 18px; font-weight: 900; letter-spacing: 0.3px; display: flex; align-items: center; gap: 8px; }
+  .brand .btc-dot { color: var(--accent); }
+  .mode-pill {
+    padding: 4px 10px; font-size: 12px; font-weight: 900; letter-spacing: 0.5px;
+    border: 1px solid var(--border); background: var(--panel2);
+  }
+  .mode-pill.signer   { border-color: var(--err); color: #fca5a5; }
+  .mode-pill.pos      { border-color: var(--ok); color: #86efac; }
+  .mode-pill.clearing { border-color: var(--cyan); color: #67e8f9; }
+  .hdr-btn {
+    border: 1px solid var(--border); background: var(--panel2); color: var(--fg);
+    padding: 6px 10px; font-size: 12px; font-weight: 800; cursor: pointer;
+  }
+  main { padding: 12px; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); padding: 12px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .card-title { font-size: 15px; font-weight: 900; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .sub { font-size: 12px; color: var(--muted); line-height: 1.4; }
+  .mode-card {
+    border: 2px solid var(--border); background: var(--panel); padding: 16px; cursor: pointer;
+    display: flex; flex-direction: column; gap: 6px; text-align: left; color: var(--fg); width: 100%;
+  }
+  .mode-card:active { border-color: var(--accent); }
+  .mode-card h2 { margin: 0; font-size: 18px; }
+  .mode-card.m1 { border-left: 6px solid var(--err); }
+  .mode-card.m2 { border-left: 6px solid var(--ok); }
+  .mode-card.m3 { border-left: 6px solid var(--cyan); }
+  .tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag {
+    font-size: 11px; font-weight: 800; padding: 2px 7px;
+    background: var(--panel2); border: 1px solid var(--border); color: var(--muted);
+  }
+  .tag.ok { color: var(--ok); border-color: var(--ok); }
+  .tag.warn { color: var(--warn); border-color: var(--warn); }
+  .tag.err { color: var(--err); border-color: var(--err); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  label { font-size: 12px; color: var(--muted); font-weight: 700; display: block; margin-bottom: 3px; }
+  input, textarea, select {
+    width: 100%; background: var(--panel2); color: var(--fg);
+    border: 1px solid var(--border); padding: 9px 10px; font-size: 14px; font-family: inherit;
+  }
+  textarea { min-height: 66px; font-family: ui-monospace, monospace; font-size: 12px; }
+  .btn {
+    border: 1px solid var(--border); background: var(--panel2); color: var(--fg);
+    padding: 10px 12px; font-size: 14px; font-weight: 800; cursor: pointer; text-align: center;
+  }
+  .btn.primary { background: var(--accent); color: #0b1320; border-color: var(--accent); }
+  .btn.ok      { background: #14532d; color: #dcfce7; border-color: var(--ok); }
+  .btn.cyan    { background: #0e4a5c; color: #cffafe; border-color: var(--cyan); }
+  .btn.danger  { background: #450a0a; color: #fecaca; border-color: var(--err); }
+  .btn:active  { opacity: 0.8; }
+  .banner {
+    padding: 10px 12px; font-size: 13px; font-weight: 800; border: 1px solid var(--border);
+  }
+  .banner.ok   { background: rgba(34,197,94,0.14); border-color: var(--ok); color: #86efac; }
+  .banner.warn { background: rgba(245,158,11,0.14); border-color: var(--warn); color: #fde68a; }
+  .banner.err  { background: rgba(239,68,68,0.16); border-color: var(--err); color: #fecaca; }
+  .qr-box {
+    background: #ffffff; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  }
+  .qr-box canvas { width: 220px; height: 220px; image-rendering: pixelated; }
+  .qr-cap { color: #0b1320; font-size: 11px; font-family: ui-monospace, monospace; word-break: break-all; text-align: center; max-width: 100%; }
+  .mono { font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
+  .list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
+  .item {
+    background: var(--panel2); border: 1px solid var(--border); padding: 8px 10px;
+    display: flex; flex-direction: column; gap: 3px;
+  }
+  .item-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 800; font-size: 13px; }
+  .chk-row { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: var(--fg); cursor: pointer; }
+  .chk-row input { width: 20px; height: 20px; flex: 0 0 auto; }
+  #camModal {
+    position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,0.92);
+    display: flex; flex-direction: column; padding: 14px; gap: 10px;
+  }
+  #camVideo { width: 100%; max-height: 62vh; background: #000; border: 2px solid var(--accent); object-fit: cover; }
+  #toast {
+    position: fixed; left: 14px; right: 14px; bottom: 16px; z-index: 80;
+    padding: 11px 14px; background: #0f172a; border: 1px solid var(--accent);
+    color: var(--fg); font-weight: 800; text-align: center;
+    opacity: 0; pointer-events: none; transition: opacity 0.2s;
+  }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="btc-dot">₿</span><span>btc</span>
+    <span id="hdrModePill" class="mode-pill">AUSWAHL</span>
+  </div>
+  <div class="row">
+    <button id="btnUnlockMode" class="hdr-btn hidden" onclick="unlockModePrompt()">🔓 Modus</button>
+  </div>
+</header>
+
+<main>
+  <!-- ==================== MODE 0: SETUP / LOCK PICKER ==================== -->
+  <section id="viewPicker" class="hidden">
+    <div class="card">
+      <div class="card-title">Geräte-Modus wählen (3-Geräte-Architektur)</div>
+      <div class="sub">
+        Jedes Handy übernimmt genau eine Sicherheitsrolle. Zum Testen lässt sich der Modus oben über <b>🔓 Modus</b> jederzeit wechseln.
+      </div>
+    </div>
+
+    <button class="mode-card m1" onclick="selectMode('SIGNER')">
+      <h2>🔒 1. Air-Gapped Signer</h2>
+      <div class="sub">Kein Funk (Flugmodus). Private Keys verlassen das Gerät nie. Signiert Bitcoin-TXs (P2WPKH) &amp; IOU-Voucher ausschließlich per QR-Code.</div>
+      <div class="tag-row">
+        <span class="tag ok">Nur QR-Code</span>
+        <span class="tag err">Kein Netz / BT / NFC / LoRa</span>
+      </div>
+    </button>
+
+    <button class="mode-card m2" onclick="selectMode('POS')">
+      <h2>💳 2. Point of Sale (POS)</h2>
+      <div class="sub">Kasse per QR-Code oder NFC mit sofortigem Bestätigungs-Pieps. Hybrid: Kleinbeträge offline (Double-Spend-Schutz), hohe Beträge / Zero-Trust mit Sofort-Clearing.</div>
+      <div class="tag-row">
+        <span class="tag ok">QR + NFC (Pieps)</span>
+        <span class="tag ok">Hybrid + Nullifier</span>
+        <span class="tag err">Kein BT / LoRa</span>
+      </div>
+    </button>
+
+    <button class="mode-card m3" onclick="selectMode('CLEARING')">
+      <h2>📡 3. Clearing-Node</h2>
+      <div class="sub">Settlement per UDP, MeshCore LoRa (USB-OTG) &amp; eingebettetem bitcoind. Zufälliges Nacht-Clearing gegen Timing-Attacken, Sofort-Clearing &amp; verschlüsselter Kurier-Blob (GSM-Mast).</div>
+      <div class="tag-row">
+        <span class="tag ok">UDP + MeshCore USB</span>
+        <span class="tag ok">Zufallszeit-Batch</span>
+        <span class="tag ok">AES-GCM Kurier</span>
+      </div>
+    </button>
+  </section>
+
+  <!-- ==================== MODE 1: AIR-GAPPED SIGNER ==================== -->
+  <section id="viewSigner" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+    <div id="airgapBanner" class="banner warn">Prüfe Air-Gap-Status …</div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>🔑 Cold Wallet (secp256k1 / Bech32)</span>
+        <button class="hdr-btn" onclick="refreshSigner()">↻</button>
+      </div>
+      <div id="signerAddr" class="mono">Kein Schlüssel initialisiert</div>
+      <div class="grid3">
+        <button class="btn primary" onclick="genSignerKey()">Neu erzeugen</button>
+        <button class="btn" onclick="importSignerPrompt()">WIF Import</button>
+        <button class="btn danger" onclick="wipeSignerKey()">Wipe</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>📷 QR-Anfrage scannen / einfügen</span>
+        <button class="btn cyan" style="padding:6px 10px;font-size:12px;" onclick="openQrScanner('signer')">📷 Kamera</button>
+      </div>
+      <textarea id="sigInput" placeholder="PAY1|... oder BTCSIGN1|txid|vout|inSats|toAddr|sendSats|feeSats"></textarea>
+      <div class="grid2">
+        <button class="btn ok" onclick="signFromInput('iou')">✍ IOU-Voucher (QR)</button>
+        <button class="btn primary" onclick="signFromInput('tx')">✍ On-Chain TX (QR)</button>
+      </div>
+    </div>
+
+    <div id="sigManualTxCard" class="card">
+      <div class="card-title">✍ Direkt signieren (Offline IOU / On-Chain P2WPKH)</div>
+      <div class="grid2">
+        <div><label>Empfänger (POS / bc1q…)</label><input id="sigTo" placeholder="Laden-POS oder bc1q…" /></div>
+        <div><label>Betrag (EUR oder sats)</label><input id="sigAmt" type="number" step="0.01" value="12.50" /></div>
+      </div>
+      <div><label>Verwendungszweck</label><input id="sigMemo" placeholder="Brot + Milch" /></div>
+      <button class="btn ok" onclick="signManualIou()">✍ Signierten IOU-QR erzeugen</button>
+    </div>
+
+    <div id="sigQrOutCard" class="card hidden">
+      <div class="card-title">✅ Signierter QR-Code (dem POS zeigen)</div>
+      <div class="qr-box">
+        <canvas id="sigQrCanvas" width="220" height="220"></canvas>
+        <div id="sigQrCap" class="qr-cap"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== MODE 2: POINT OF SALE (POS) ==================== -->
+  <section id="viewPos" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+    <div id="posNfcBanner" class="banner ok">NFC Reader bereit · Nur QR &amp; NFC aktiv (BT/LoRa gesperrt)</div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>💳 Kasse (Hybrid + Sofort-Clearing)</span>
+        <span id="posThresholdPill" class="tag warn">Sofort ≥ 50 €</span>
+      </div>
+      <div class="grid2">
+        <div><label>Betrag (€)</label><input id="posAmt" type="number" step="0.50" value="15.00" /></div>
+        <div><label>Sofort-Clearing ab (€)</label><input id="posThresh" type="number" step="5" value="50" onchange="updatePosThreshold()" /></div>
+      </div>
+      <div><label>Artikel / Memo</label><input id="posMemo" placeholder="Einkauf #1" /></div>
+      <label class="chk-row"><input id="posZeroTrust" type="checkbox" /> Zero-Trust-Kunde (sofortiges Clearing erzwingen)</label>
+      <div class="grid2">
+        <button class="btn primary" onclick="showPosRequestQr()">📱 Zahl-QR zeigen</button>
+        <button class="btn cyan" onclick="openQrScanner('pos')">📷 Kunden-QR scannen</button>
+      </div>
+      <div id="posReqQrWrap" class="qr-box hidden">
+        <canvas id="posReqCanvas" width="220" height="220"></canvas>
+        <div id="posReqCap" class="qr-cap"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📥 Zahlung prüfen (NFC-Tap oder QR-Eingabe)</div>
+      <div class="sub">NFC-Karte oder Kunden-Handy einfach an die Rückseite halten (Pieps!) — oder QR-Text einfügen:</div>
+      <textarea id="posPayWire" placeholder="IOU1|... oder signierte Raw-TX (Hex)"></textarea>
+      <button class="btn ok" onclick="submitPosPayment()">✓ Prüfen &amp; Verbuchen (Pieps)</button>
+      <div id="posVerdict" class="banner hidden"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>📦 Übergabe an Clearing-Node</span>
+        <span id="posQueueCount" class="tag">0 offen</span>
+      </div>
+      <div><label>Kurier-Passphrase (AES-256-GCM)</label><input id="posPass" type="password" placeholder="Gemeinsames Clearing-Passwort" /></div>
+      <button class="btn cyan" onclick="exportPosCourier()">📤 Verschlüsselten Batch exportieren (QR + .btcbin)</button>
+      <div id="posBatchQrWrap" class="qr-box hidden">
+        <canvas id="posBatchCanvas" width="220" height="220"></canvas>
+        <div id="posBatchCap" class="qr-cap"></div>
+      </div>
+      <div id="posQueueList" class="list"></div>
+    </div>
+  </section>
+
+  <!-- ==================== MODE 3: CLEARING NODE ==================== -->
+  <section id="viewClearing" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+    <div id="clrStatusBanner" class="banner ok">Clearing-Node bereit (UDP-LAN + MeshCore USB LoRa + bitcoind)</div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>🎲 Zufallszeit-Clearing &amp; Sofort-Clearing</span>
+        <span id="clrPendingPill" class="tag warn">0 offen</span>
+      </div>
+      <div class="sub">Nächstes automatisches Nacht-Clearing (randomisiert 22:30–02:30 gegen Timing-Attacken):</div>
+      <div id="clrNextTime" style="font-size:20px;font-weight:900;color:var(--cyan);">—</div>
+      <div class="grid3">
+        <button class="btn" onclick="rerollClearingTime()">🎲 Neue Zeit</button>
+        <button class="btn primary" onclick="runClearing(true)">⚡ Hochbetrag</button>
+        <button class="btn ok" onclick="runClearing(false)">🚀 Alles jetzt</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>📡 Transport: UDP-LAN &amp; MeshCore LoRa (USB)</span>
+        <span id="clrRadioPill" class="tag">UDP</span>
+      </div>
+      <div class="grid3">
+        <button class="btn cyan" onclick="BtcNative.connectUsb()">🔌 USB LoRa</button>
+        <button class="btn" onclick="BtcNative.syncMesh()">🔄 Sync</button>
+        <button class="btn" onclick="BtcNative.sendAdvert()">📣 Advert</button>
+      </div>
+      <div id="clrFeed" class="list"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>🧳 Physischer Kurier (Blackout → GSM-Mast)</span>
+        <button class="btn cyan" style="padding:5px 9px;font-size:12px;" onclick="openQrScanner('courier')">📷 QR</button>
+      </div>
+      <div class="sub">AES-256-GCM-verschlüsselte Clearing-Blobs (.btcbin / QR). Vertrauensperson kann keine Beträge sehen oder ändern.</div>
+      <div><label>Kurier-Passphrase</label><input id="clrPass" type="password" placeholder="Gemeinsames Clearing-Passwort" /></div>
+      <textarea id="clrBlobIn" placeholder="Leer lassen = neueste .btcbin Datei laden, oder BTCBATCH1|... einfügen"></textarea>
+      <div class="grid2">
+        <button class="btn ok" onclick="importCourierBlob()">📥 Kurier-Blob importieren</button>
+        <button class="btn cyan" onclick="exportCourierBlob()">📤 Für GSM-Kurier exportieren</button>
+      </div>
+      <div id="clrCourierOut" class="sub mono"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>₿ Embedded Bitcoin Core Node (v30.6)</span>
+        <span id="btcNodePill" class="tag">gestoppt</span>
+      </div>
+      <div class="grid3">
+        <button class="btn ok" onclick="BtcNative.startBitcoind(true)">▶ Offline</button>
+        <button class="btn primary" onclick="BtcNative.startBitcoind(false)">▶ P2P</button>
+        <button class="btn danger" onclick="BtcNative.stopBitcoind()">■ Stop</button>
+      </div>
+      <div class="grid2">
+        <button class="btn" onclick="BtcNative.bitcoindRpc('getblockchaininfo','[]')">ℹ Chain Info</button>
+        <button class="btn" onclick="BtcNative.bitcoindRpc('getmempoolinfo','[]')">ℹ Mempool</button>
+      </div>
+      <div id="btcRpcOut" class="sub mono" style="max-height:110px;overflow:auto;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📋 Clearing-Warteschlange &amp; Nullifier-Buch</div>
+      <div id="clrQueueList" class="list"></div>
+    </div>
+  </section>
+</main>
+
+<!-- ==================== CAMERA QR SCANNER MODAL ==================== -->
+<div id="camModal" class="hidden">
+  <div class="row" style="justify-content:space-between;">
+    <strong style="font-size:16px;">📷 QR-Code scannen</strong>
+    <button class="btn danger" style="padding:6px 12px;" onclick="closeQrScanner()">✕ Schließen</button>
+  </div>
+  <video id="camVideo" autoplay playsinline muted></video>
+  <div id="camStatus" class="sub">Kamera startet …</div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+let appMode = "UNSET";
+let clearingState = null;
+let vaultState = null;
+let signerState = null;
+let camStream = null;
+let camTimer = null;
+let camTarget = "";
+let toastTimer = null;
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+function renderModeUi(mode) {
+  appMode = mode || "UNSET";
+  const pill = document.getElementById("hdrModePill");
+  const unlock = document.getElementById("btnUnlockMode");
+  document.getElementById("viewPicker").classList.toggle("hidden", appMode !== "UNSET");
+  document.getElementById("viewSigner").classList.toggle("hidden", appMode !== "SIGNER");
+  document.getElementById("viewPos").classList.toggle("hidden", appMode !== "POS");
+  document.getElementById("viewClearing").classList.toggle("hidden", appMode !== "CLEARING");
+  unlock.classList.toggle("hidden", appMode === "UNSET");
+  pill.className = "mode-pill " + appMode.toLowerCase();
+  pill.textContent = appMode === "SIGNER" ? "🔒 SIGNER"
+                   : appMode === "POS" ? "💳 POS"
+                   : appMode === "CLEARING" ? "📡 CLEARING" : "MODUS WÄHLEN";
+}
+
+function selectMode(mode) {
+  if (window.BtcNative) BtcNative.setAppMode(mode);
+  else renderModeUi(mode);
+  showToast("Modus aktiviert: " + mode);
+}
+
+function unlockModePrompt() {
+  if (confirm("Test-Modus: Aktiven Geräte-Lock (" + appMode + ") aufheben und anderen Modus wählen?")) {
+    if (window.BtcNative) BtcNative.setAppMode("UNSET");
+    else renderModeUi("UNSET");
+  }
+}
+
+// ===== MODE 1: SIGNER =====
+function refreshSigner() { if (window.BtcNative) BtcNative.refreshSignerStatus(); }
+function genSignerKey() {
+  if (!window.BtcNative) return;
+  const addr = BtcNative.signerGenerateKey("cold-signer");
+  showToast("Neuer Schlüssel: " + addr);
+}
+function importSignerPrompt() {
+  const wif = prompt("Private Key (WIF oder 64-Hex) eingeben:");
+  if (!wif || !window.BtcNative) return;
+  showToast(BtcNative.signerImportKey(wif.trim(), "imported"));
+}
+function wipeSignerKey() {
+  if (!confirm("Schlüssel auf diesem Signer wirklich löschen?")) return;
+  if (window.BtcNative) BtcNative.signerWipeKey();
+  showToast("Schlüssel gelöscht");
+}
+function showSignedQr(payload) {
+  document.getElementById("sigQrOutCard").classList.remove("hidden");
+  document.getElementById("sigQrCap").textContent = payload;
+  const ok = window.renderQrCanvas && window.renderQrCanvas(document.getElementById("sigQrCanvas"), payload);
+  if (!ok) showToast("Payload zu lang für Einzel-QR (" + payload.length + " B) — Text kopierbar");
+}
+function signManualIou() {
+  const to = document.getElementById("sigTo").value.trim() || "POS";
+  const amt = parseFloat(document.getElementById("sigAmt").value || "0");
+  const memo = document.getElementById("sigMemo").value.trim() || "Bar";
+  if (!(amt > 0)) { showToast("Betrag > 0 eingeben"); return; }
+  const wire = window.BtcNative ? BtcNative.createLocalSignedIou(to, amt, "EUR", memo) : ("IOU1|demo|" + to + "|" + amt + "|EUR|0|" + memo + "|pub|sig");
+  showSignedQr(wire);
+  if (window.BtcNative) BtcNative.beep(true);
+}
+function signFromInput(kind) {
+  const raw = document.getElementById("sigInput").value.trim();
+  if (!raw) { showToast("Zuerst QR scannen oder Text einfügen"); return; }
+  if (kind === "iou" && raw.startsWith("PAY1|")) {
+    const p = raw.split("|");
+    const to = p[1] || "POS", amt = parseFloat(p[2] || "0"), memo = p[3] || "POS";
+    if (!confirm(`Offline IOU signieren?\nEmpfänger: ${to}\nBetrag: ${amt} EUR\nMemo: ${memo}`)) return;
+    const wire = window.BtcNative ? BtcNative.createLocalSignedIou(to, amt, "EUR", memo) : raw;
+    showSignedQr(wire);
+    if (window.BtcNative) BtcNative.beep(true);
+    return;
+  }
+  if (raw.startsWith("BTCSIGN1|")) {
+    const p = raw.split("|");
+    if (p.length < 7) { showToast("Ungültiges BTCSIGN1 Format"); return; }
+    const txid = p[1], vout = parseInt(p[2], 10), inSats = parseInt(p[3], 10);
+    const toAddr = p[4], sendSats = parseInt(p[5], 10), feeSats = parseInt(p[6], 10);
+    if (!confirm(`ON-CHAIN BITCOIN TX SIGNIEREN?\nAn: ${toAddr}\nBetrag: ${sendSats} sats\nGebühr: ${feeSats} sats`)) return;
+    const res = window.BtcNative ? BtcNative.signerSignP2wpkh(txid, vout, inSats, toAddr, sendSats, feeSats) : "ERR:offline";
+    if (res.startsWith("OK:")) {
+      showSignedQr(res.slice(3));
+      if (window.BtcNative) BtcNative.beep(true);
+    } else {
+      showToast(res);
+      if (window.BtcNative) BtcNative.beep(false);
+    }
+    return;
+  }
+  showToast("Format PAY1|... oder BTCSIGN1|... erwartet");
+}
+
+// ===== MODE 2: POS =====
+function updatePosThreshold() {
+  const th = parseFloat(document.getElementById("posThresh").value || "50");
+  if (window.BtcNative) BtcNative.setInstantThreshold(th);
+}
+function showPosRequestQr() {
+  const amt = parseFloat(document.getElementById("posAmt").value || "0");
+  const memo = (document.getElementById("posMemo").value || "Kasse").replace(/\|/g, " ").trim();
+  const zt = document.getElementById("posZeroTrust").checked ? "1" : "0";
+  const alias = (vaultState && vaultState.alias) ? vaultState.alias : "POS";
+  const req = `PAY1|${alias}|${amt.toFixed(2)}|${memo}|${zt}`;
+  document.getElementById("posReqQrWrap").classList.remove("hidden");
+  document.getElementById("posReqCap").textContent = req;
+  window.renderQrCanvas && window.renderQrCanvas(document.getElementById("posReqCanvas"), req);
+}
+function submitPosPayment() {
+  const wire = document.getElementById("posPayWire").value.trim();
+  const amt = parseFloat(document.getElementById("posAmt").value || "0");
+  const zt = document.getElementById("posZeroTrust").checked;
+  if (!wire) { showToast("Keine Zahlungsdaten"); return; }
+  const res = window.BtcNative ? JSON.parse(BtcNative.posAcceptPayment(wire, amt, zt))
+                               : { ok: true, code: "OK_BATCH", msg: "OK" };
+  const vd = document.getElementById("posVerdict");
+  vd.classList.remove("hidden", "ok", "warn", "err");
+  if (!res.ok) {
+    vd.classList.add("err");
+    vd.textContent = "✗ " + (res.msg || res.code);
+  } else if (res.immediate) {
+    vd.classList.add("warn");
+    vd.textContent = "⚡ SOFORT-CLEARING ERFORDERLICH! Beleg erst am Clearing-Node prüfen, dann Ware ausgeben. (#" + res.nullifier.slice(0, 8) + ")";
+    document.getElementById("posPayWire").value = "";
+  } else {
+    vd.classList.add("ok");
+    vd.textContent = "✓ BEZAHLT (" + amt.toFixed(2) + " €) · Nullifier #" + res.nullifier.slice(0, 8) + " gespeichert";
+    document.getElementById("posPayWire").value = "";
+  }
+}
+function exportPosCourier() {
+  const pw = document.getElementById("posPass").value;
+  if (!window.BtcNative) return;
+  const res = JSON.parse(BtcNative.exportCourier(pw));
+  if (!res.ok) { showToast(res.msg || "Export fehlgeschlagen"); return; }
+  document.getElementById("posBatchQrWrap").classList.remove("hidden");
+  document.getElementById("posBatchCap").textContent = `${res.count} Einträge → ${res.file}\n${res.blob}`;
+  window.renderQrCanvas && window.renderQrCanvas(document.getElementById("posBatchCanvas"), res.blob);
+  showToast(`Kurier-Batch (${res.count} Einträge) exportiert`);
+}
+
+// ===== MODE 3: CLEARING =====
+function rerollClearingTime() {
+  if (!window.BtcNative) return;
+  BtcNative.rerollRandomBatchTime();
+  showToast("Neue Zufallszeit für Nacht-Clearing gewürfelt");
+}
+function runClearing(onlyImm) {
+  if (!window.BtcNative) return;
+  const n = BtcNative.runClearingNow(!!onlyImm);
+  showToast(n > 0 ? `${n} Einträge über UDP/LoRa/bitcoind gecleart` : "Keine passenden offenen Einträge");
+}
+function exportCourierBlob() {
+  if (!window.BtcNative) return;
+  const res = JSON.parse(BtcNative.exportCourier(document.getElementById("clrPass").value));
+  document.getElementById("clrCourierOut").textContent = res.ok
+    ? `✓ ${res.count} Einträge verschlüsselt → ${res.file}`
+    : `✗ ${res.msg}`;
+  showToast(res.ok ? "Kurier-Blob gespeichert" : res.msg);
+}
+function importCourierBlob() {
+  if (!window.BtcNative) return;
+  const res = JSON.parse(BtcNative.importCourier(document.getElementById("clrBlobIn").value.trim(), document.getElementById("clrPass").value));
+  document.getElementById("clrCourierOut").textContent = res.ok
+    ? `✓ Batch #${res.seq}: ${res.added} neu importiert, ${res.dupes} Duplikate abgewehrt`
+    : `✗ ${res.msg}`;
+  showToast(res.ok ? `Importiert: ${res.added} neu` : res.msg);
+  if (res.ok) document.getElementById("clrBlobIn").value = "";
+}
+
+// ===== QR CAMERA SCANNER (BarcodeDetector when available) =====
+async function openQrScanner(target) {
+  camTarget = target;
+  document.getElementById("camModal").classList.remove("hidden");
+  const st = document.getElementById("camStatus");
+  st.textContent = "Kamera wird geöffnet …";
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    const v = document.getElementById("camVideo");
+    v.srcObject = camStream;
+    if ("BarcodeDetector" in window) {
+      const det = new BarcodeDetector({ formats: ["qr_code"] });
+      st.textContent = "QR-Code ins Bild halten …";
+      camTimer = setInterval(async () => {
+        try {
+          const codes = await det.detect(v);
+          if (codes && codes.length && codes[0].rawValue) {
+            const val = codes[0].rawValue.trim();
+            closeQrScanner();
+            onQrScanned(val);
+          }
+        } catch {}
+      }, 280);
+    } else {
+      st.textContent = "Kamera aktiv (kein nativer BarcodeDetector in WebView — bitte Text einfügen oder NFC nutzen)";
+    }
+  } catch (e) {
+    st.textContent = "Kamera-Fehler: " + e.message;
+  }
+}
+function closeQrScanner() {
+  clearInterval(camTimer); camTimer = null;
+  if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+  document.getElementById("camModal").classList.add("hidden");
+}
+function onQrScanned(val) {
+  if (window.BtcNative) BtcNative.beep(true);
+  if (camTarget === "signer") {
+    document.getElementById("sigInput").value = val;
+    showToast("QR an Signer übergeben");
+  } else if (camTarget === "pos") {
+    document.getElementById("posPayWire").value = val;
+    submitPosPayment();
+  } else if (camTarget === "courier") {
+    document.getElementById("clrBlobIn").value = val;
+    importCourierBlob();
+  }
+}
+
+// ===== NATIVE CALLBACKS =====
+window.onClearingState = function(st) {
+  clearingState = st;
+  renderModeUi(st.mode);
+  document.getElementById("posThresh").value = st.thresholdEur;
+  document.getElementById("posThresholdPill").textContent = `Sofort ≥ ${st.thresholdEur} €`;
+  const pending = (st.queue || []).filter(q => q.status === "PENDING");
+  const imm = pending.filter(q => q.imm).length;
+  document.getElementById("posQueueCount").textContent = `${pending.length} offen`;
+  document.getElementById("clrPendingPill").textContent = `${pending.length} offen (${imm} sofort)`;
+  if (st.nextBatchMs) {
+    const d = new Date(st.nextBatchMs);
+    document.getElementById("clrNextTime").textContent =
+      d.toLocaleDateString("de-DE") + " · " + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr";
+  }
+  const renderList = (elId) => {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    const rows = (st.queue || []).slice().reverse().slice(0, 30);
+    el.innerHTML = rows.length ? rows.map(q => `
+      <div class="item">
+        <div class="item-top">
+          <span>${q.kind} · ${q.eur.toFixed(2)} € ${q.zt ? "(Zero-Trust)" : ""}</span>
+          <span class="tag ${q.status==='CLEARED'?'ok':(q.imm?'err':'warn')}">${q.imm && q.status==='PENDING' ? '⚡ SOFORT' : q.status}</span>
+        </div>
+        <div class="sub mono">#${q.nul.slice(0,12)} · ${q.wire.slice(0,48)}</div>
+      </div>`).join("") : '<div class="sub">Keine Einträge</div>';
+  };
+  renderList("posQueueList");
+  renderList("clrQueueList");
+};
+
+window.onVaultState = function(v) { vaultState = v; };
+
+window.onSignerStatus = function(st) {
+  signerState = st;
+  const b = document.getElementById("airgapBanner");
+  const addrEl = document.getElementById("signerAddr");
+  if (addrEl) addrEl.textContent = st.hasKey ? `${st.label || "Key"}: ${st.address}` : "Kein Schlüssel initialisiert";
+  if (b) {
+    b.className = "banner " + (st.airgapSafe ? "ok" : "err");
+    b.textContent = st.airgapSafe
+      ? "🔒 AIR-GAP SICHER — Flugmodus an, keine Funkverbindungen aktiv"
+      : "⚠ WARNUNG: Funk aktiv! Für echten Air-Gap Flugmodus einschalten (WLAN/BT/Mobilfunk aus).";
+  }
+};
+
+window.onNfcStatus = function(avail, on) {
+  const b = document.getElementById("posNfcBanner");
+  if (!b) return;
+  if (!avail) {
+    b.className = "banner warn";
+    b.textContent = "Kein NFC-Chip — POS arbeitet per QR-Code (BT/LoRa gesperrt)";
+  } else if (on) {
+    b.className = "banner ok";
+    b.textContent = "📶 NFC-Reader aktiv (Pieps bereit) · QR aktiv · BT/LoRa gesperrt";
+  } else {
+    b.className = "banner warn";
+    b.textContent = "NFC ausgeschaltet — bitte in Android-Einstellungen aktivieren oder QR nutzen";
+  }
+};
+
+window.onNfcRead = function(payload, uid) {
+  if (appMode !== "POS") return;
+  document.getElementById("posPayWire").value = payload;
+  showToast("NFC gelesen (" + uid + ")");
+  submitPosPayment();
+};
+
+window.onRadioState = function(tr, conn, status) {
+  const pill = document.getElementById("clrRadioPill");
+  if (pill) {
+    pill.textContent = (tr || "UDP") + (conn ? " ✓" : "");
+    pill.className = "tag " + (conn ? "ok" : "warn");
+  }
+  const b = document.getElementById("clrStatusBanner");
+  if (b) b.textContent = "Transport: " + (status || tr);
+};
+
+window.onFeedMsg = function(m) {
+  const el = document.getElementById("clrFeed");
+  if (!el) return;
+  const div = document.createElement("div");
+  div.className = "item";
+  div.innerHTML = `<div class="item-top"><span>${m.from} (${m.via})</span><span class="tag">${m.vault ? 'VAULT' : 'MSG'}</span></div><div class="sub mono">${m.text.slice(0,90)}</div>`;
+  el.prepend(div);
+};
+
+window.onBitcoindStatus = function(s) {
+  const p = document.getElementById("btcNodePill");
+  if (!p) return;
+  p.textContent = s.running ? "LÄUFT" : (s.hasBin ? "bereit" : "fehlt");
+  p.className = "tag " + (s.running ? "ok" : "warn");
+};
+
+window.onBitcoindRpc = function(method, res) {
+  const el = document.getElementById("btcRpcOut");
+  if (el) el.textContent = `[${method}] ${res}`;
+};
+
+// Initial boot fallback for browser preview
+if (!window.BtcNative) {
+  renderModeUi("UNSET");
+}
+</script>
+</body>
+</html>

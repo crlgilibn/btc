@@ -1,0 +1,9 @@
+app/build/
+app/libs/
+*.apk
+*.idsig
+*.keystore
+*.so
+*.btcbin
+__pycache__/
+*.pyc

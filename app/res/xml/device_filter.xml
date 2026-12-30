@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Silicon Labs CP2102/CP2104 (Heltec V4, LilyGO T-Beam) -->
+    <usb-device vendor-id="4292" />
+    <!-- WCH CH340 / CH341 / CH9102 -->
+    <usb-device vendor-id="6790" />
+    <!-- Espressif ESP32-S3 Native USB JTAG/Serial CDC-ACM (Heltec V4 / T3S3) -->
+    <usb-device vendor-id="12346" />
+    <!-- FTDI FT232 -->
+    <usb-device vendor-id="1027" />
+</resources>
